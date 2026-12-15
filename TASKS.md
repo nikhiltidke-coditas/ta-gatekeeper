@@ -45,6 +45,11 @@ Legend: `[x]` done · `[ ]` todo · **owner** = agent defined in `.claude/agents
 - [x] `docs/architecture`, `docs/adr` (0001–0005 + template), `docs/testing/e2e-strategy.md`
 - [x] `scripts/e2e.sh` as a reusable, self-checking test runner
 
+### README and polish — owner: lead
+- [x] README setup steps, test IDs, troubleshooting, screenshots (`docs/screenshots/`)
+- [x] Fix: share one SSE connection per tab (`useEvents.js`); one stream per component could use up the browser's 6-connection limit and hang page loads
+- [x] Fix: readable text on green/red buttons in dark mode (`--on-solid` token)
+
 ## Phase 2 — Hardening (deferred, MVP accepted)
 - [ ] Require `JWT_SECRET` env (remove fallback in `server/src/auth.js`) — `backend-developer`
 - [ ] Restrict CORS to the app origin — `backend-developer`

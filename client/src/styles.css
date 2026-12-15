@@ -1,14 +1,14 @@
 :root {
   --bg: #f5f7fb; --surface: #fff; --text: #1b2333; --muted: #6b7486; --border: #e2e6ee;
   --primary: #2f5bea; --primary-text: #fff; --ok: #12825a; --ok-bg: #e3f6ee; --warn: #b56b00; --warn-bg: #fff3dc;
-  --danger: #c4314b; --danger-bg: #fde8ec; --info-bg: #e8eefe; --radius: 10px;
+  --danger: #c4314b; --danger-bg: #fde8ec; --info-bg: #e8eefe; --radius: 10px; --on-solid: #fff;
   font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif; color: var(--text);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #11151d; --surface: #1a202b; --text: #e6e9ef; --muted: #98a1b3; --border: #2b3343;
     --primary: #5b7fff; --ok: #4fd1a1; --ok-bg: #11392b; --warn: #ffb547; --warn-bg: #3b2c10;
-    --danger: #ff6b85; --danger-bg: #3d1820; --info-bg: #1d2a4d;
+    --danger: #ff6b85; --danger-bg: #3d1820; --info-bg: #1d2a4d; --on-solid: #11151d;
   }
 }
 * { box-sizing: border-box; }
@@ -37,8 +37,8 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid va
   color: var(--text); cursor: pointer; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
-.btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
-.btn.success { background: var(--ok); color: #fff; border-color: var(--ok); }
+.btn.danger { background: var(--danger); color: var(--on-solid); border-color: var(--danger); }
+.btn.success { background: var(--ok); color: var(--on-solid); border-color: var(--ok); }
 .btn.ghost { background: transparent; } .btn.sm { padding: 4px 10px; font-size: 13px; } .btn.block { width: 100%; }
 .link { background: none; border: 0; color: var(--primary); cursor: pointer; padding: 0; font: inherit; }
 .error { background: var(--danger-bg); color: var(--danger); padding: 8px 12px; border-radius: 8px; margin: 8px 0; }
@@ -68,7 +68,7 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 
 .bell-wrap { position: relative; }
 .bell { position: relative; background: none; border: 0; font-size: 20px; cursor: pointer; }
-.badge-count { position: absolute; top: -4px; right: -6px; background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 6px; }
+.badge-count { position: absolute; top: -4px; right: -6px; background: var(--danger); color: var(--on-solid); border-radius: 999px; font-size: 11px; padding: 1px 6px; }
 .bell-panel { position: absolute; right: 0; top: 36px; width: 340px; max-height: 420px; overflow: auto; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.15); z-index: 40; }
 .bell-panel ul { list-style: none; padding: 0; margin: 8px 0 0; }
