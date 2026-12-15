@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev)",
+      "Bash(npm run install:all)",
+      "Bash(npm --prefix server run reset)",
+      "Bash(npm --prefix client run build)",
+      "Bash(npx --prefix client oxlint:*)",
+      "Bash(npx vite build:*)",
+      "Bash(npx oxlint:*)",
+      "Bash(bash scripts/e2e.sh)",
+      "Bash(curl -s localhost:*)",
+      "Bash(curl -s http://localhost:*)"
+    ],
+    "deny": [
+      "Read(server/data/**)"
+    ]
+  }
+}
