@@ -50,7 +50,7 @@ Legend: `[x]` done · `[ ]` todo · **owner** = agent defined in `.claude/agents
 - [x] Fix: share one SSE connection per tab (`useEvents.js`); one stream per component could use up the browser's 6-connection limit and hang page loads
 - [x] Fix: readable text on green/red buttons in dark mode (`--on-solid` token)
 
-## Phase 2 — Production readiness 🔄 · [spec 002](specs/002-production-readiness/tasks.md) (16 / 28 done)
+## Phase 2 — Production readiness 🔄 · [spec 002](specs/002-production-readiness/tasks.md) (20 / 28 done)
 Detailed tasks, owners and verification are in the spec. Summary:
 - [x] Server hardening: config, rate limit, headers/CORS, migrations, bootstrap admin, health version — `backend-developer`
 - [x] Claude skills (9) — lead
@@ -59,10 +59,11 @@ Detailed tasks, owners and verification are in the spec. Summary:
 - [x] Privacy fix: arrival email stub no longer logs names/emails — lead
 - [x] Time zone (`TZ=Asia/Kolkata`) and a single Referrer-Policy across server and Caddy — lead
 - [x] GitHub Flow branching: CONTRIBUTING.md, git-workflow rule, ADR 0010, branch-based `/implement` and `release` — lead
-- [ ] Branch protection on `main` — lead
+- [x] Branch protection on `main` (13 required checks, code-owner review, linear history) — lead
 - [ ] Docker images built and the local Compose stack verified — lead
 - [ ] `terraform plan` / first deploy to EC2 — lead
-- [ ] CI, security and Claude review workflows green on GitHub — lead
+- [x] CI and security workflows green on GitHub (PR #1) — lead
+- [ ] Claude PR review (needs `ANTHROPIC_API_KEY`) — user
 - [ ] Manual production checklist (`docs/testing/e2e-strategy.md`) — `test-engineer`
 - [ ] `/review` + `security-audit` with no blocking findings; close spec 002 — lead
 

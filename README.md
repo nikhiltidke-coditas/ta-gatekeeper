@@ -173,4 +173,4 @@ Feature loop: `/spec <feature>` → approve requirements → `/plan` → approve
 
 ## Status
 - **Spec 001, MVP:** done.
-- **Spec 002, production readiness:** in progress (16 of 28 tasks). Hardening, migrations, skills and the SDD are done. The Docker images, the first GitHub CI run and the first deploy are next; see [TASKS.md](TASKS.md).
+- **Spec 002, production readiness:** in progress (20 of 28 tasks). Hardening, migrations, skills, the SDD, CI, security scanning and branch protection are done. The first deploy and release are next; see [TASKS.md](TASKS.md).

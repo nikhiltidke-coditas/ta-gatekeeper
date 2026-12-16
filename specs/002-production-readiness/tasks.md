@@ -28,7 +28,7 @@ Boxes are ticked by the lead **after verification**, not when an agent reports. 
   - Files: `server/src/index.js`, `server/CLAUDE.md` · Satisfies: AC-31.4
 
 ### 2. Infrastructure — owner: `lead` (infra agent)
-- [ ] **T2.1** Server and client Dockerfiles (non-root, health checks), nginx template with SSE and no-query access log, `.dockerignore`
+- [x] **T2.1** Server and client Dockerfiles (non-root, health checks), nginx template with SSE and no-query access log, `.dockerignore`
   - Files: `infra/docker/**`, `.dockerignore` · Satisfies: AC-28.1, AC-28.4, AC-28.6 · Verify: both images build
 - [ ] **T2.2** Compose stack with Caddy (auto-HTTPS, HSTS, CSP), local variant, `.env.example`
   - Files: `infra/docker-compose.yml`, `infra/docker-compose.local.yml`, `infra/caddy/Caddyfile`, `infra/.env.example` · Satisfies: AC-25.4, AC-28.2, AC-28.3 · Verify: local stack serves the app; SSE events arrive
@@ -38,9 +38,9 @@ Boxes are ticked by the lead **after verification**, not when an agent reports. 
   - Files: `infra/scripts/**` · Satisfies: AC-31.2, AC-31.3, AC-31.5 · Verify: deploy, roll back, restore drill
 
 ### 3. CI/CD and security scanning — owner: `lead` (CI agent)
-- [ ] **T3.1** `ci.yml`: lint-build, e2e on a fresh stack with logs on failure, docker-build
+- [x] **T3.1** `ci.yml`: lint-build, e2e on a fresh stack with logs on failure, docker-build
   - Files: `.github/workflows/ci.yml` · Satisfies: AC-29.1, AC-29.2 · Verify: green on a PR
-- [ ] **T3.2** `security.yml`: CodeQL, Semgrep, gitleaks, npm audit, dependency review, Trivy; SARIF upload
+- [x] **T3.2** `security.yml`: CodeQL, Semgrep, gitleaks, npm audit, dependency review, Trivy; SARIF upload
   - Files: `.github/workflows/security.yml` · Satisfies: AC-30.1 … AC-30.3 · Verify: green on a PR; a planted test secret is caught
 - [ ] **T3.3** `claude-review.yml`: Claude PR review against the project rules
   - Files: `.github/workflows/claude-review.yml` · Satisfies: AC-29.3 · Verify: review comment appears on a PR
@@ -72,20 +72,25 @@ Boxes are ticked by the lead **after verification**, not when an agent reports. 
 - [x] **T7.2** ADRs for migrations, deployment topology and in-house security middleware (`write-adr`)
 - [x] **T7.4** GitHub Flow branching: `CONTRIBUTING.md`, `.claude/rules/git-workflow.md`, ADR 0010, branch-based `/implement` and `release` skill, push-to-main denied in `.claude/settings.json`
   - Files: those · Verify: this spec ships as PR `spec/002-production-readiness`
-- [ ] **T7.5** Branch protection on `main` (required checks, code-owner review, squash only)
+- [x] **T7.5** Branch protection on `main` (required checks, code-owner review, squash only)
   - Verify: `gh api repos/:owner/:repo/branches/main/protection`
 - [ ] **T7.3** Roll up into `TASKS.md`; set this spec's status to `done`
 
 ## Progress
 | Owner | Done / total |
 |---|---|
-| lead | 7 / 17 |
+| lead | 11 / 17 |
 | backend-developer | 6 / 6 |
 | architect | 3 / 3 |
 | test-engineer | 1 / 2 |
 
+**Done: 20 / 28.** Verified on PR #1: CI, security scanning (16/16 checks green, apart from Claude review) and both image builds. Branch protection is on `main` with 13 required checks.
+
 **Open, and why:**
-- T2.1–T2.4: written and statically validated (`terraform validate`, `docker compose config`, `bash -n`), but the images were not built because Docker wasn't running, and no `terraform plan` or deploy was done yet.
-- T3.1–T3.4: workflows are written and their YAML is valid; they tick when they run green on GitHub.
-- T6.2: the manual production checklist is in `docs/testing/e2e-strategy.md`, and it ticks once those checks have been carried out.
-- T7.1, T7.3: after CI is green.
+- T2.2: local Compose stack test (needs Docker Desktop running).
+- T2.3, T2.4: `terraform plan`/apply, first deploy, and drills for backup restore and rollback (needs the AWS account and domain).
+- T3.3: Claude PR review (needs the `ANTHROPIC_API_KEY` secret and the Claude GitHub App).
+- T3.4: first `v1.0.0` release through `release.yml` (after PR #1 merges and the VM exists).
+- T6.2: manual production checklist (`docs/testing/e2e-strategy.md`).
+- T7.1, T7.3: final `/review` + `security-audit`, then close the spec.
+- Accepted risk: 6 nginx CVEs in the client base image, in `.trivyignore` until 2027-01-15 (see that file).
