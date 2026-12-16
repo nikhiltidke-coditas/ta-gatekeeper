@@ -1,0 +1,265 @@
+# Security scanning. SARIF results land in the repo's Security > Code scanning tab
+# (private repos need GitHub Advanced Security / Code Security enabled for the uploads).
+#   codeql             JS/TS, security-extended queries
+#   semgrep            community rulesets + project rules in .semgrep.yml (from .claude/rules)
+#   gitleaks           secrets in git history; allowlist in .gitleaks.toml
+#   npm-audit          production deps of server/ and client/, fails on high/critical
+#   dependency-review  PRs only: new vulnerable (high+) or GPL-3.0/AGPL dependencies
+#   trivy-fs           vulns, secrets and misconfig (Dockerfiles, Terraform) in the repo
+#   trivy-image        both images built locally; skipped until the Dockerfiles exist
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # Mondays 04:23 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - "**/node_modules"
+              - "**/dist"
+              - docs/screenshots
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:javascript-typescript"
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Report pass: every finding goes to code scanning as SARIF.
+      - name: semgrep scan (SARIF)
+        run: |
+          semgrep scan \
+            --config p/javascript \
+            --config p/nodejsscan \
+            --config p/secrets \
+            --config .semgrep.yml \
+            --metrics off \
+            --sarif --output semgrep.sarif
+      # Gate pass: only ERROR-severity rules (incl. all project rules) fail the job.
+      - name: semgrep scan (gate on ERROR)
+        run: |
+          semgrep scan \
+            --config p/javascript \
+            --config p/nodejsscan \
+            --config p/secrets \
+            --config .semgrep.yml \
+            --metrics off \
+            --severity ERROR \
+            --error
+      - name: Upload SARIF
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scan full history, not just the tip
+          persist-credentials: false
+      # CLI rather than gitleaks-action: the action needs a paid licence for organisation repos.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: gitleaks git (history)
+        run: gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 .
+      - name: gitleaks dir (working tree)
+        run: gitleaks dir --config .gitleaks.toml --redact --exit-code 1 .
+
+  npm-audit:
+    name: npm audit (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [server, client]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      # Reads package-lock.json directly; no install needed.
+      - name: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: ${{ matrix.package }}
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          deny-licenses: GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
+          comment-summary-in-pr: on-failure
+
+  trivy-fs:
+    name: Trivy filesystem (vuln, secret, misconfig)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Report pass: everything, uploaded to code scanning.
+      - name: Trivy fs (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          format: sarif
+          output: trivy-fs.sarif
+          ignore-unfixed: true
+          skip-dirs: "node_modules,client/node_modules,server/node_modules,client/dist,.cache"
+          exit-code: "0"
+      - name: Upload SARIF
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+      # Gate pass: fail on fixable CRITICAL/HIGH only.
+      - name: Trivy fs (gate CRITICAL,HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+          TRIVY_SKIP_JAVA_DB_UPDATE: "true"
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          skip-dirs: "node_modules,client/node_modules,server/node_modules,client/dist,.cache"
+          exit-code: "1"
+
+  trivy-image:
+    name: Trivy image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, client]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Dockerfile missing
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) == ''
+        run: echo "::notice::infra/docker/${{ matrix.image }}.Dockerfile not found; skipping image scan"
+
+      - uses: docker/setup-buildx-action@v4
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+
+      - name: Build ${{ matrix.image }} image locally
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/${{ matrix.image }}.Dockerfile
+          push: false
+          load: true
+          tags: ta-gatekeeper-${{ matrix.image }}:scan
+          cache-from: type=gha,scope=${{ matrix.image }}
+
+      - name: Trivy image (SARIF)
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ta-gatekeeper-${{ matrix.image }}:scan
+          scanners: vuln,secret
+          format: sarif
+          output: trivy-image-${{ matrix.image }}.sarif
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload SARIF
+        if: always() && hashFiles(format('trivy-image-{0}.sarif', matrix.image)) != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image-${{ matrix.image }}.sarif
+          category: trivy-image-${{ matrix.image }}
+
+      - name: Trivy image (gate CRITICAL,HIGH)
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+          TRIVY_SKIP_JAVA_DB_UPDATE: "true"
+        with:
+          scan-type: image
+          image-ref: ta-gatekeeper-${{ matrix.image }}:scan
+          scanners: vuln,secret
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"

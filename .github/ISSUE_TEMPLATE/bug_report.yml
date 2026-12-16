@@ -1,0 +1,71 @@
+name: Bug report
+description: Something in GateKeeper does not work as expected.
+title: "bug: "
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not paste real candidate data**: no full ID numbers, photos,
+        phone numbers or emails. Use the demo users and test IDs from the README.
+        Security vulnerabilities go through a private advisory instead (see SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Security desk (check-in, badge, check-out)
+        - TA (candidates, live board, extensions, reports)
+        - Admin (users, settings, audit)
+        - Notifications / real-time updates
+        - API / server
+        - Deployment / infra
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Signed in as
+      options: [security, ta, admin, not signed in]
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as security@corp.test
+        2. Open Arrivals and pick a candidate
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: From GET /api/health, the image tag, or the commit SHA.
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Chrome 131 on the desk tablet, Safari on iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Redact personal data before pasting.
+      render: text

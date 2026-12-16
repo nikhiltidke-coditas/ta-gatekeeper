@@ -1,0 +1,181 @@
+# Project rules for GateKeeper, derived from .claude/rules/coding-standards.md ("Server" and
+# "Privacy") and .claude/rules/architecture.md. Run with the community rulesets in
+# .github/workflows/security.yml, or locally:
+#   semgrep scan --config .semgrep.yml
+# Every rule is tuned so the current, correct code does not match. Suppress a reviewed false
+# positive with `// nosemgrep: <rule-id>` and a reason on the same line.
+rules:
+  # (i) "node:sqlite with prepared statements only (never string-built SQL)".
+  # Building the statement text from constants, placeholder lists ('?, ?') or a WHERE list of
+  # fixed fragments is fine and is what the routes do today. What must never happen is request
+  # input reaching the SQL text itself; values go through .get/.all/.run parameters.
+  - id: gatekeeper-sql-built-from-request
+    message: >-
+      Request input flows into the SQL text passed to $DB.prepare()/exec(). Build the statement
+      from constants and `?` placeholders and pass values as parameters to .get/.all/.run.
+      For dynamic column names, map them through a fixed allow-list first.
+    severity: ERROR
+    languages: [javascript, typescript]
+    paths:
+      include:
+        - "/server/"
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+      source-rule: .claude/rules/coding-standards.md#server-server
+      confidence: HIGH
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.get(...)
+              - pattern: $REQ.header(...)
+          # Express handlers name the request `req`; this keeps `stmt.get()` results out.
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sanitizers:
+      - pattern-either:
+          # Numbers and booleans cannot carry SQL.
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Boolean(...)
+          - pattern: Math.$FN(...)
+          - pattern: $A === $B
+          - pattern: $A !== $B
+          - pattern: $A == $B
+          - pattern: $A != $B
+          - pattern: $X.length
+          - pattern: $X.includes(...)
+          # A placeholder list built from user input contains only '?'.
+          - pattern: $X.map(() => '?')
+          - pattern: $X.map(() => "?")
+          # Project helpers that whitelist fields / return validated values.
+          - pattern: cleanCandidate(...)
+          - pattern: dayBounds(...)
+          - pattern: parseDateIso(...)
+          - pattern: toInt(...)
+          - pattern: maskId(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.prepare($SQL, ...)
+              - pattern: $DB.exec($SQL, ...)
+          # Only database handles; `/regex/.exec(str)` is not a sink.
+          - metavariable-regex:
+              metavariable: $DB
+              regex: (?i)^(this\.)?(db|database|sqlite|conn|connection|\w+Db)$
+          - focus-metavariable: $SQL
+
+  # (ii) "Never store, log or return a full government ID number; use maskId".
+  - id: gatekeeper-log-unmasked-id-number
+    message: >-
+      A government ID number is being logged. Never log the full number; log `maskId(...)` or
+      the stored `id_number_masked` value instead.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security
+      cwe: "CWE-532: Insertion of Sensitive Information into Log File"
+      source-rule: .claude/rules/coding-standards.md#privacy
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: console.$FN(..., <... $ID ...>, ...)
+          - patterns:
+              - pattern: $LOGGER.$FN(..., <... $ID ...>, ...)
+              - metavariable-regex:
+                  metavariable: $LOGGER
+                  regex: (?i)^(.*\.)?(log|logger|pino|winston|bunyan)$
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(log|info|warn|error|debug|trace|fatal|dir)$
+      # idNumber / id_number / rawId as a variable or property; `id_number_masked` does not match.
+      - metavariable-regex:
+          metavariable: $ID
+          regex: (?i)^([\w$]+(\?)?\.)*(id_?number|raw_?id(_?number)?|aadhaar(_?number)?|pan_?number|passport_?number)$
+      - pattern-not: console.$FN(..., <... maskId(...) ...>, ...)
+      - pattern-not: $LOGGER.$FN(..., <... maskId(...) ...>, ...)
+
+  # (iii) "Photos are never served statically" (they are served by the auth-guarded
+  # GET /api/visits/:id/photo and /id-photo routes, which read the file and res.send() it).
+  - id: gatekeeper-static-serving-of-uploads
+    message: >-
+      Do not serve the uploads/data directory statically. Face and ID photos are personal data;
+      serve them only through the authenticated photo routes.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security
+      cwe: "CWE-552: Files or Directories Accessible to External Parties"
+      source-rule: .claude/rules/coding-standards.md#privacy
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: express.static($DIR, ...)
+          - pattern: serveStatic($DIR, ...)
+          - pattern: require('serve-static')($DIR, ...)
+          - pattern: require('serve-index')($DIR, ...)
+      - metavariable-regex:
+          metavariable: $DIR
+          regex: (?i)(upload|data|photo|image)
+
+  - id: gatekeeper-sendfile-from-uploads
+    message: >-
+      `res.$SEND()` on the uploads/data directory. Photos may only be returned by the
+      authenticated photo routes, from a filename read from the database and wrapped in
+      `path.basename()` (never a path taken from the request).
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security
+      cwe: "CWE-22: Path Traversal"
+      source-rule: .claude/rules/coding-standards.md#privacy
+      confidence: MEDIUM
+    patterns:
+      - pattern: $RES.$SEND($PATH, ...)
+      - metavariable-regex:
+          metavariable: $SEND
+          regex: ^(sendFile|download|sendfile)$
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i)(upload|data_?dir|dataDir|photo)
+      - pattern-not: $RES.$SEND(<... path.basename(...) ...>, ...)
+
+  # (iv) Tokens must expire (TOKEN_TTL in server/src/auth.js).
+  - id: gatekeeper-jwt-sign-without-expiry
+    message: >-
+      jwt.sign() without `expiresIn` (or an `exp` claim) issues a token that never expires.
+      Pass `{ expiresIn: TOKEN_TTL }`.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security
+      cwe: "CWE-613: Insufficient Session Expiration"
+      source-rule: server/src/auth.js
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $JWT = require('jsonwebtoken')
+              ...
+          - pattern-inside: |
+              import $JWT from 'jsonwebtoken'
+              ...
+          - pattern-inside: |
+              import * as $JWT from 'jsonwebtoken'
+              ...
+      - pattern-either:
+          - pattern: $JWT.sign($PAYLOAD, $KEY)
+          - pattern: $JWT.sign($PAYLOAD, $KEY, {...})
+          - pattern: $JWT.sign($PAYLOAD, $KEY, {...}, $CB)
+          - pattern: $JWT.sign($PAYLOAD, $KEY, function (...) { ... })
+          - pattern: $JWT.sign($PAYLOAD, $KEY, (...) => $BODY)
+      - pattern-not: '$JWT.sign($PAYLOAD, $KEY, {..., expiresIn: $E, ...}, ...)'
+      - pattern-not: '$JWT.sign({..., exp: $E, ...}, ...)'
