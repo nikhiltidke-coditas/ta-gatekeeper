@@ -12,8 +12,11 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:${NODE_VERSION}-alpine AS runtime
-# tzdata so TZ (set in compose) gives the office's local "today".
-RUN apk add --no-cache tzdata
+# Patch base-image OS packages; tzdata so TZ (set in compose) gives the office's local "today".
+# npm/npx/corepack are build-time tools only: removing them drops their CVEs from the runtime image.
+RUN apk upgrade --no-cache && apk add --no-cache tzdata \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="ta-gatekeeper-server" \
       org.opencontainers.image.description="GateKeeper API (Express 5 + node:sqlite)" \

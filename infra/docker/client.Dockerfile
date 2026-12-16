@@ -15,6 +15,9 @@ COPY client/ ./
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+# Patch base-image OS packages (nginx, openssl, musl, …) to their fixed versions.
+USER root
+RUN apk upgrade --no-cache
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="ta-gatekeeper-client" \
       org.opencontainers.image.description="GateKeeper web UI (React/Vite on nginx)" \
