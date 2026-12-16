@@ -1,7 +1,8 @@
 const jwt = require('jsonwebtoken')
 const { db } = require('./db')
+const config = require('./config')
 
-const JWT_SECRET = process.env.JWT_SECRET || 'gatekeeper-dev-secret-change-me'
+const JWT_SECRET = config.jwtSecret
 const TOKEN_TTL = '12h'
 
 function publicUser(u) {

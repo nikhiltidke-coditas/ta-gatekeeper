@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/index.js",
-    "reset": "rm -rf data && node -e \"require('./src/db')\" && echo DB reset and seeded"
+    "reset": "node --disable-warning=ExperimentalWarning src/reset.js",
+    "migrate": "node --disable-warning=ExperimentalWarning src/migrate.js"
   },
   "keywords": [],
   "author": "",
