@@ -564,7 +564,7 @@ The `Layout` top bar shows only the role's links, the notification bell and logo
 ### 7.2 Threat model (STRIDE)
 | # | STRIDE | Threat | Asset | Control (status) |
 |---|---|---|---|---|
-| T1 | Spoofing | Forge a JWT with a known/default secret | A3 | Production refuses to start without a ≥ 32-char `JWT_SECRET` (002); dev secret only outside production |
+| T1 | Spoofing | Forge a JWT with a known/default secret | A3 | Production refuses to start without a ≥ 32-char `JWT_SECRET` (002); outside production a random per-install dev secret (no secret in the repo) |
 | T2 | Spoofing | Brute-force staff passwords | A4 | bcrypt; per (IP + email) limit, 429 after `LOGIN_RATE_LIMIT` failures in 15 min (002); `TRUST_PROXY` for real client IP; min 8 chars (users), 12 (bootstrap admin) |
 | T3 | Spoofing | Demo accounts with `password123` in production | A4 | `SEED_DEMO=false` by default in production; bootstrap admin from env (002) |
 | T4 | Information disclosure | Token leaks via `?token=` in URLs (logs, Referer, history) | A3 | nginx logs without query strings, Caddy access logs off, `Referrer-Policy` (002); tokens expire in 12 h. Residual: tokens in browser history and `localStorage` (cookie auth is future work, ADR 0003) |
@@ -721,7 +721,7 @@ Server (authoritative: `server/src/config.js`, also [SPEC.md](SPEC.md) "Runtime 
 |---|---|---|---|
 | `PORT` | `4000` | `4000` (Compose) | |
 | `NODE_ENV` | unset (dev) | `production` | Strict mode |
-| `JWT_SECRET` | dev secret + warning | **required**, ≥ 32 chars | `openssl rand -hex 32`; rotating logs everyone out |
+| `JWT_SECRET` | random dev secret in `DATA_DIR/.dev-jwt-secret` | **required**, ≥ 32 chars | `openssl rand -hex 32`; rotating logs everyone out |
 | `CORS_ORIGIN` | `http://localhost:5173` | unset → CORS off | Comma-separated |
 | `TRUST_PROXY` | off | `1` | One proxy hop (nginx) |
 | `DATA_DIR` | `server/data` | `/data` | DB + `uploads/` |

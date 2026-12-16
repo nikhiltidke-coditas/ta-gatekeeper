@@ -117,7 +117,7 @@ The server reads these environment variables (`server/src/config.js`). With none
 |---|---|---|
 | `PORT` | `4000` | HTTP port |
 | `NODE_ENV` | unset | `production` enables strict mode |
-| `JWT_SECRET` | dev secret (warning logged) | Required in production, at least 32 chars; otherwise the server exits with an error |
+| `JWT_SECRET` | random dev secret, generated once into `DATA_DIR/.dev-jwt-secret` | Required in production, at least 32 chars; otherwise the server exits with an error |
 | `CORS_ORIGIN` | dev: `http://localhost:5173`; production: CORS disabled | Comma-separated allowed origins |
 | `TRUST_PROXY` | off | `1` or `true`: trust one reverse proxy so the client IP is used for rate limiting |
 | `DATA_DIR` | `server/data` | Directory for `gatekeeper.db` and `uploads/` |

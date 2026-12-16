@@ -34,7 +34,7 @@ Zero config = dev mode, identical to `npm run dev`. All parsing lives in `src/co
 |---|---|---|
 | `PORT` | `4000` | |
 | `NODE_ENV` | unset | `production` = strict mode |
-| `JWT_SECRET` | dev secret + warning | **Required** in production, at least 32 chars, or the process exits 1 |
+| `JWT_SECRET` | random dev secret in `DATA_DIR/.dev-jwt-secret` | **Required** in production, at least 32 chars, or the process exits 1 |
 | `CORS_ORIGIN` | dev: `http://localhost:5173`; prod: CORS off | Comma-separated allowlist |
 | `TRUST_PROXY` | off | `1`/`true` → `trust proxy = 1` so `req.ip` is the client IP behind Caddy/nginx |
 | `DATA_DIR` | `server/data` | Holds `gatekeeper.db` and `uploads/`. `scripts/e2e.sh` relies on the default |

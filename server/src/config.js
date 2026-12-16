@@ -1,13 +1,15 @@
 // Runtime configuration from environment variables. Zero config = dev defaults;
 // NODE_ENV=production switches to strict mode and refuses to start on unsafe settings.
 // Contract documented in docs/SPEC.md ("Runtime configuration") and server/CLAUDE.md.
+const fs = require('node:fs')
+const crypto = require('node:crypto')
 const path = require('node:path')
 
-const DEV_JWT_SECRET = 'gatekeeper-dev-secret-change-me'
 const DEV_CORS_ORIGIN = 'http://localhost:5173'
 
 const env = process.env
 const isProduction = env.NODE_ENV === 'production'
+const dataDir = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(__dirname, '..', 'data')
 
 function fatal(message) {
   console.error(`[config] FATAL: ${message}`)
@@ -22,10 +24,24 @@ function bool(value, fallback) {
 let jwtSecret = env.JWT_SECRET
 if (isProduction) {
   if (!jwtSecret) fatal('JWT_SECRET is required when NODE_ENV=production (use at least 32 random characters, e.g. `openssl rand -hex 32`).')
-  if (jwtSecret.length < 32) fatal(`JWT_SECRET must be at least 32 characters in production (got ${jwtSecret.length}).`)
+  if (jwtSecret.length < 32) fatal(`JWT_SECRET must be at least 32 characters in production.`)
 } else if (!jwtSecret) {
-  jwtSecret = DEV_JWT_SECRET
-  console.warn('[config] JWT_SECRET not set; using the insecure dev secret (never do this in production).')
+  jwtSecret = devJwtSecret()
+}
+
+// Dev only: a random secret generated once and kept in DATA_DIR (gitignored), so logins survive
+// restarts without a hardcoded secret in the repo. Deleting the data dir rotates it.
+function devJwtSecret() {
+  const file = path.join(dataDir, '.dev-jwt-secret')
+  try {
+    return fs.readFileSync(file, 'utf8').trim()
+  } catch {
+    const secret = crypto.randomBytes(32).toString('hex')
+    fs.mkdirSync(dataDir, { recursive: true })
+    fs.writeFileSync(file, secret, { mode: 0o600 })
+    console.warn(`[config] JWT_SECRET not set; generated a dev secret in ${file} (production requires JWT_SECRET).`)
+    return secret
+  }
 }
 
 // undefined CORS_ORIGIN: dev allows the Vite origin, production disables CORS (same-origin behind a proxy).
@@ -37,7 +53,6 @@ if (env.CORS_ORIGIN !== undefined && env.CORS_ORIGIN.trim() !== '') {
 }
 
 const port = Number(env.PORT) || 4000
-const dataDir = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(__dirname, '..', 'data')
 
 const loginRateLimit = env.LOGIN_RATE_LIMIT === undefined || env.LOGIN_RATE_LIMIT === ''
   ? 10

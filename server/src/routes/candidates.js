@@ -9,6 +9,8 @@ const router = express.Router()
 
 const STATUSES = ['scheduled', 'checked_in', 'checked_out', 'denied', 'no_show', 'cancelled']
 const TEXT_FIELDS = ['name', 'email', 'phone', 'position', 'interviewer_name', 'interviewer_email', 'notes']
+// Columns PATCH may update. The UPDATE statement is built only from this constant list.
+const UPDATABLE_COLUMNS = [...TEXT_FIELDS, 'scheduled_at', 'duration_minutes', 'status']
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Validate & normalise candidate input. `partial` = PATCH semantics.
@@ -142,10 +144,10 @@ router.patch('/:id', requireRole('ta'), (req, res) => {
       data.status = body.status
     }
   }
-  const keys = Object.keys(data)
-  if (keys.length) {
-    db.prepare(`UPDATE candidates SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
-      .run(...keys.map((k) => data[k]), nowIso(), row.id)
+  const cols = UPDATABLE_COLUMNS.filter((c) => data[c] !== undefined)
+  if (cols.length) {
+    db.prepare(`UPDATE candidates SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
+      .run(...cols.map((c) => data[c]), nowIso(), row.id)
   }
   audit(req.user.id, 'candidate_update', 'candidate', row.id, data)
   res.json(emitCandidate(row.id))
