@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end API flow through the Vite proxy. Needs `npm run dev` running.
+# End-to-end API flow through the Vite proxy (21 checks). Needs `npm run dev` running.
 # Exits non-zero on the first failing step. See docs/testing/e2e-strategy.md.
 set -euo pipefail
 
@@ -74,5 +74,22 @@ curl -s "$BASE/reports/visits.csv?from=$TODAY&to=$TODAY&token=$TA" | grep -q "$C
 
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$BASE/candidates" -H "authorization: Bearer $SEC" -H 'content-type: application/json' -d '{}') == 403 ]] \
   && ok "role guard: security cannot create candidates (403)" || fail "role guard"
+
+# --- Hardening (spec 002) ---
+[[ $(curl -s "$BASE/health" | json 'typeof d.version === "string" && d.ok') == true ]] && ok "health reports version" || fail "health version"
+
+HDRS=$(curl -sI "$BASE/health")
+for h in "x-content-type-options: nosniff" "x-frame-options: DENY" "referrer-policy: no-referrer"; do
+  grep -qi "^$h" <<<"$HDRS" || fail "security header: $h" "$HDRS"
+done
+ok "security headers present"
+
+curl -sI "$BASE/visits/$VID/photo?token=$TA" | grep -qi '^cache-control: no-store' && ok "photos sent with no-store" || fail "photo no-store"
+
+# A throwaway email so the limiter never blocks the seed accounts.
+RL_EMAIL="ratelimit-$RANDOM@e2e.test"
+for _ in $(seq 1 10); do post /auth/login "" "{\"email\":\"$RL_EMAIL\",\"password\":\"wrong\"}" >/dev/null; done
+RL=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/auth/login" -H 'content-type: application/json' -d "{\"email\":\"$RL_EMAIL\",\"password\":\"wrong\"}")
+[[ "$RL" == 429 ]] && ok "login rate limit (429 after 10 failures)" || fail "login rate limit" "got $RL"
 
 printf '\n\033[32mAll %d checks passed.\033[0m\n' "$PASS"
