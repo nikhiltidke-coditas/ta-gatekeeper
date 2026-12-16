@@ -1,0 +1,34 @@
+# Local override: build images from source and serve plain HTTP on
+# http://localhost:8080 (no Caddy, no domain). localhost counts as a secure
+# context, so the webcam still works in the browser.
+#
+#   cp infra/.env.example infra/.env   # then set JWT_SECRET / ADMIN_* (SEED_DEMO=true is handy)
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.local.yml up -d --build
+#   curl http://localhost:8080/api/health
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.local.yml down -v
+name: gatekeeper-local
+
+services:
+  server:
+    image: ta-gatekeeper-server:local
+    build:
+      context: ..
+      dockerfile: infra/docker/server.Dockerfile
+      args:
+        APP_VERSION: local
+
+  client:
+    image: ta-gatekeeper-client:local
+    build:
+      context: ..
+      dockerfile: infra/docker/client.Dockerfile
+      args:
+        APP_VERSION: local
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  caddy:
+    # Not needed locally; only started with `--profile edge`.
+    profiles: ["edge"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
