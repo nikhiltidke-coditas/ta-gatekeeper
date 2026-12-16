@@ -2,7 +2,7 @@
 
 Legend: `[x]` done · `[ ]` todo · **owner** = agent defined in `.claude/agents/`
 
-## Phase 1 — MVP ✅
+## Phase 1 — MVP ✅ · [spec 001](specs/001-mvp-visitor-management/tasks.md)
 
 ### Foundation — owner: lead
 - [x] Requirements review with the user, feature list, stack choice
@@ -50,15 +50,27 @@ Legend: `[x]` done · `[ ]` todo · **owner** = agent defined in `.claude/agents
 - [x] Fix: share one SSE connection per tab (`useEvents.js`); one stream per component could use up the browser's 6-connection limit and hang page loads
 - [x] Fix: readable text on green/red buttons in dark mode (`--on-solid` token)
 
-## Phase 2 — Hardening (deferred, MVP accepted)
-- [ ] Require `JWT_SECRET` env (remove fallback in `server/src/auth.js`) — `backend-developer`
-- [ ] Restrict CORS to the app origin — `backend-developer`
-- [ ] Rate-limit `/api/auth/login` — `backend-developer`
-- [ ] Photo/ID retention setting and purge job — `backend-developer` + `frontend-developer` (ta-admin)
-- [ ] Remove demo users in production seed — `backend-developer`
-- [ ] HTTPS setup notes for the tablet camera — lead
+## Phase 2 — Production readiness 🔄 · [spec 002](specs/002-production-readiness/tasks.md) (16 / 28 done)
+Detailed tasks, owners and verification are in the spec. Summary:
+- [x] Server hardening: config, rate limit, headers/CORS, migrations, bootstrap admin, health version — `backend-developer`
+- [x] Claude skills (9) — lead
+- [x] SDD, spec workflow, `/spec` command, ADRs 0006–0009 — `architect` / lead
+- [x] E2E hardening checks (21 checks) — `test-engineer`
+- [x] Privacy fix: arrival email stub no longer logs names/emails — lead
+- [x] Time zone (`TZ=Asia/Kolkata`) and a single Referrer-Policy across server and Caddy — lead
+- [x] GitHub Flow branching: CONTRIBUTING.md, git-workflow rule, ADR 0010, branch-based `/implement` and `release` — lead
+- [ ] Branch protection on `main` — lead
+- [ ] Docker images built and the local Compose stack verified — lead
+- [ ] `terraform plan` / first deploy to EC2 — lead
+- [ ] CI, security and Claude review workflows green on GitHub — lead
+- [ ] Manual production checklist (`docs/testing/e2e-strategy.md`) — `test-engineer`
+- [ ] `/review` + `security-audit` with no blocking findings; close spec 002 — lead
 
-## Phase 3 — Product
+## Phase 3/4 — Future specs
+- [ ] Photo/ID retention setting and purge job (DPDP)
+- [ ] Postgres + S3; shared state for multiple instances
+
+### Product
 - [ ] Interviewer email/WhatsApp on arrival
 - [ ] OCR the ID number from the ID photo
 - [ ] Face match between the face and ID photos

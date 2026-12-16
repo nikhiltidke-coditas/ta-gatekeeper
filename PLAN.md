@@ -36,13 +36,17 @@ For the next features this is the `/plan` → `/implement` → `/test` → `/rev
 Why it parallelized cleanly: the **contract came first** (SPEC.md), each agent **owned its own folder**, and shared code was written **before** the agents started. No merge conflicts, and no agent waited on another.
 
 ## Phases
-- **Phase 1: MVP** ✅ done (see TASKS.md)
-- **Phase 2: Production hardening**
-  - Require `JWT_SECRET` (no fallback), restrict CORS, rate-limit login, HTTPS
-  - Remove the demo users; force a password change
+Each phase is delivered as specs in `specs/` (`/spec` → `/plan` → `/implement`; ADR 0009).
+
+- **Phase 1: MVP** ✅ done: [spec 001](specs/001-mvp-visitor-management/requirements.md)
+- **Phase 2: Production readiness** 🔄 in progress: [spec 002](specs/002-production-readiness/requirements.md)
+  - ✅ Fail-safe config (`JWT_SECRET` required), CORS allowlist, login rate limit, security headers, forward-only migrations, bootstrap admin with no demo data in production
+  - ✅ Claude skills, SDD, spec-driven workflow, ADRs 0006–0009
+  - 🔄 Docker + Caddy (HTTPS) on one EC2 VM via Terraform; CI, security scanning and Claude PR review on GitHub (written; need a first green run and a deploy)
+- **Phase 3: Data and scale** (future specs)
   - Photo/ID retention policy and auto-purge (DPDP Act)
-  - Move to Postgres and object storage (S3) for photos
-- **Phase 3: Product**
+  - Postgres and object storage (S3) for photos; shared rate-limit/SSE state for more than one instance
+- **Phase 4: Product** (future specs)
   - Email or WhatsApp the interviewer on arrival
   - OCR the ID number from the ID photo; face match between the face and ID photos
   - Calendar (Google/Outlook) sync for the schedule

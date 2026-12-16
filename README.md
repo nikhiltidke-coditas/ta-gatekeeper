@@ -1,5 +1,8 @@
 # GateKeeper — Interview Visitor Management
 
+[![CI](https://github.com/nikhiltidke-coditas/ta-gatekeeper/actions/workflows/ci.yml/badge.svg)](https://github.com/nikhiltidke-coditas/ta-gatekeeper/actions/workflows/ci.yml)
+[![Security](https://github.com/nikhiltidke-coditas/ta-gatekeeper/actions/workflows/security.yml/badge.svg)](https://github.com/nikhiltidke-coditas/ta-gatekeeper/actions/workflows/security.yml)
+
 GateKeeper helps the Talent Acquisition team and front-desk security run on-site interviews:
 - Security verifies each candidate with a **face photo and a validated government ID** before letting them in.
 - Every visit is **time-boxed**, with "ending soon" and "overdue" alerts.
@@ -104,7 +107,7 @@ Test ID numbers:
 ```bash
 npm --prefix server run reset    # wipe and re-seed the database (stop the server first)
 npm --prefix client run build    # production build of the web app
-bash scripts/e2e.sh              # 17-check end-to-end API test (needs `npm run dev` running)
+bash scripts/e2e.sh              # 21-check end-to-end API test (needs `npm run dev` running)
 ```
 
 ### Troubleshooting
@@ -116,6 +119,35 @@ bash scripts/e2e.sh              # 17-check end-to-end API test (needs `npm run 
 | Demo candidates are from another day | Reset the DB: stop the app, run `npm --prefix server run reset`, then start it again |
 | No browser notifications | Allow notifications for `localhost:5173` in the browser's site settings. In-app toasts still work |
 
+## Deployment
+
+Production runs on **one AWS EC2 VM** with Docker Compose: Caddy (automatic HTTPS) → nginx (web app) → Node API, with SQLite and photos on a Docker volume (ADR 0007).
+
+```bash
+# Try the production images locally (http://localhost:8080)
+cp infra/.env.example infra/.env     # set JWT_SECRET (openssl rand -hex 32), ADMIN_EMAIL, ADMIN_PASSWORD
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.local.yml up --build
+```
+
+| Step | How |
+|---|---|
+| Create the VM | `infra/terraform` → `terraform apply`, then point your domain's DNS at the Elastic IP |
+| Release | Push a `vX.Y.Z` tag (the `release` skill does this) → `release.yml` builds images to GHCR and deploys |
+| Roll back | `infra/scripts/deploy.sh <previous-tag>` on the VM |
+| Back up | `infra/scripts/backup.sh` (nightly cron; optional S3 copy) |
+
+In production the server refuses to start without a 32+ character `JWT_SECRET`, creates only the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD`, and seeds no demo data. All env vars are listed in [docs/SPEC.md](docs/SPEC.md#runtime-configuration); the full runbook is in [infra/README.md](infra/README.md).
+
+## CI/CD and security
+| Workflow | Runs on | Checks |
+|---|---|---|
+| `ci.yml` | every PR, main | oxlint, build, 21-check e2e on a fresh stack, Docker builds |
+| `security.yml` | every PR, main, weekly | CodeQL, Semgrep (+ project rules in `.semgrep.yml`), gitleaks, npm audit, dependency review, Trivy (files, Terraform, images) |
+| `claude-review.yml` | every PR, `@claude` | Claude reviews the change against `CLAUDE.md`, the rules and the spec |
+| `release.yml` | `vX.Y.Z` tags | images to GHCR with SBOM/provenance → deploy to production (approval required) |
+
+Dependabot keeps npm, Actions, Docker and Terraform up to date. Branching, commits and releases follow GitHub Flow; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Tech stack
 - **Web app:** React 19, Vite 8, react-router 7, qrcode.react, and plain CSS with light and dark themes
 - **Server:** Node.js, Express 5, `node:sqlite`, JWT login with bcrypt-hashed passwords, and Server-Sent Events for live updates
@@ -123,16 +155,22 @@ bash scripts/e2e.sh              # 17-check end-to-end API test (needs `npm run 
 
 ## Project structure (Claude Code)
 ```
-CLAUDE.md  PLAN.md  TASKS.md          # project guide · roadmap · task board
+CLAUDE.md  PLAN.md  TASKS.md          # project guide · roadmap · task roll-up
 .claude/agents/    architect, backend-developer, frontend-developer, test-engineer, code-reviewer
-.claude/commands/  /plan  /implement  /test  /review  /status
+.claude/commands/  /spec  /plan  /implement  /test  /review  /status
+.claude/skills/    add-endpoint, add-page, add-id-type, db-migration, security-audit,
+                   privacy-check, release, refresh-screenshots, write-adr
 .claude/rules/     coding-standards, testing, architecture
-docs/SPEC.md                           # API + data contract (source of truth)
-docs/architecture/ docs/adr/ docs/testing/ docs/screenshots/
-scripts/e2e.sh                         # 17-check end-to-end runner
-server/  client/                       # code, each with its own CLAUDE.md
+specs/             NNN-feature/{requirements,design,tasks}.md   # spec-driven development
+docs/SDD.md        software design document (architecture, data, security, privacy, ops, traceability)
+docs/SPEC.md       API + data contract · docs/adr/ decisions · docs/architecture/ · docs/testing/
+infra/             Dockerfiles, Compose + Caddy, Terraform (EC2), deploy/backup scripts
+.github/           CI, security scanning, Claude PR review, release, Dependabot, templates
+scripts/e2e.sh     21-check end-to-end runner
+server/  client/   code, each with its own CLAUDE.md
 ```
-Feature loop: `/plan <feature>` → approve → `/implement` → `/test` → `/review`.
+Feature loop: `/spec <feature>` → approve requirements → `/plan` → approve design → `/implement` → `/test` → `/review`.
 
 ## Status
-MVP. Production hardening (a required `JWT_SECRET`, restricted CORS, login rate limiting, HTTPS, photo retention policy) is planned in [PLAN.md](PLAN.md), Phase 2.
+- **Spec 001, MVP:** done.
+- **Spec 002, production readiness:** in progress (16 of 28 tasks). Hardening, migrations, skills and the SDD are done. The Docker images, the first GitHub CI run and the first deploy are next; see [TASKS.md](TASKS.md).
