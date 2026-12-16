@@ -28,6 +28,9 @@ ENV API_UPSTREAM=http://server:4000 \
 COPY --chown=nginx:nginx infra/docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
+# The base image already runs as nginx (uid 101); stated explicitly so scanners (Trivy DS-0002) can see it.
+USER 101
+
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
