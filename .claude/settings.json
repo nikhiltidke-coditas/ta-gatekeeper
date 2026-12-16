@@ -13,7 +13,12 @@
       "Bash(curl -s http://localhost:*)"
     ],
     "deny": [
-      "Read(server/data/**)"
+      "Read(server/data/**)",
+      "Bash(git push origin main)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)"
     ]
   }
 }
