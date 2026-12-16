@@ -5,6 +5,8 @@
 #      (or install https://github.com/apps/claude manually).
 #   2. Add the repository secret ANTHROPIC_API_KEY (Settings > Secrets and variables > Actions).
 # Fork PRs do not receive secrets, so the automatic review only runs for branches in this repo.
+# Advisory, not a required check. Until ANTHROPIC_API_KEY is set, and on Dependabot PRs (which get no
+# repository secrets), the review is skipped (grey) instead of failing.
 name: Claude review
 
 on:
@@ -25,8 +27,9 @@ permissions:
   contents: read
 
 jobs:
-  review:
-    name: Claude PR review
+  # `secrets` can't be used in a job-level `if`, so this step decides whether the review can run.
+  gate:
+    name: Claude review gate
     if: |
       (github.event_name == 'pull_request' &&
         github.event.pull_request.draft == false &&
@@ -38,6 +41,30 @@ jobs:
       (github.event_name == 'pull_request_review_comment' &&
         contains(github.event.comment.body, '@claude') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "::notice title=Claude review skipped::Dependabot PRs don't receive repository secrets."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KEY" != "true" ]; then
+            echo "::notice title=Claude review skipped::Add the ANTHROPIC_API_KEY repository secret to enable it."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  review:
+    name: Claude PR review
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
