@@ -1,0 +1,19 @@
+# Accepted Trivy findings. Every entry needs a reason and an expiry (exp:), after which Trivy reports it again.
+# Review with the `security-audit` skill; remove entries once the base image ships the fix.
+
+# nginx 1.30.6 in nginxinc/nginx-unprivileged:stable-alpine (client image). Fixed in nginx 1.30.7, but no
+# patched base image is published yet (latest stable tag 1.30.6, 2026-10-19). Dependabot (docker) bumps it when released.
+# Our nginx serves plain HTTP/1.1 on 8080 inside the Docker network only; Caddy terminates TLS, HTTP/2 and HTTP/3.
+CVE-2026-113425 exp:2027-01-15
+# ^ mail proxy module — not configured
+CVE-2026-121810 exp:2027-01-15
+# ^ HTTP/3 — not enabled (no `listen ... quic`)
+CVE-2026-123007 exp:2027-01-15
+# ^ HTTP/2 flow control — not enabled (no `http2 on`)
+CVE-2026-123633 exp:2027-01-15
+# ^ HTTP/2 — not enabled
+CVE-2026-118899 exp:2027-01-15
+# ^ TLS DoS — nginx has no TLS listener
+CVE-2026-123634 exp:2027-01-15
+# ^ resolver use-after-free — reachable only via Docker's embedded DNS (127.0.0.11) inside the private network.
+#   Kept deliberately: per-request resolution keeps nginx working when the server container is recreated.
