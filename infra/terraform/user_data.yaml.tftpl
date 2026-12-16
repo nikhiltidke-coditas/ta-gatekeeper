@@ -1,0 +1,95 @@
+#cloud-config
+# GateKeeper VM bootstrap (Ubuntu 24.04). Rendered by Terraform templatefile();
+# literal shell dollar-brace expansions are escaped with a double dollar sign.
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - sqlite3
+  - unattended-upgrades
+
+%{ if deploy_ssh_public_key != "" ~}
+users:
+  - default
+  - name: ${deploy_user}
+    shell: /bin/bash
+    groups: [docker]
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${deploy_ssh_public_key}
+%{ else ~}
+users:
+  - default
+  - name: ${deploy_user}
+    shell: /bin/bash
+    groups: [docker]
+    lock_passwd: true
+%{ endif ~}
+
+groups:
+  - docker
+
+swap:
+  filename: /swapfile
+  size: 2G
+
+write_files:
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "10m", "max-file": "5" },
+        "live-restore": true
+      }
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/cron.d/gatekeeper-backup
+    permissions: "0644"
+    content: |
+      # Nightly online backup of the SQLite DB + uploads (see infra/README.md).
+      30 20 * * * ${deploy_user} [ -x /opt/gatekeeper/scripts/backup.sh ] && /opt/gatekeeper/scripts/backup.sh >> /var/log/gatekeeper-backup.log 2>&1
+
+runcmd:
+  # Docker Engine + compose plugin from Docker's official apt repo.
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $${VERSION_CODENAME}) stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+  - usermod -aG docker ubuntu
+  - usermod -aG docker ${deploy_user}
+  # AWS CLI (for optional S3 backups); SSM agent ships with Ubuntu AMIs.
+  - snap install aws-cli --classic || true
+  # App directory, owned by the deploy user.
+  - mkdir -p /opt/gatekeeper/caddy /opt/gatekeeper/scripts /opt/gatekeeper/backups
+  - |
+    if [ ! -f /opt/gatekeeper/.env ]; then
+      cat > /opt/gatekeeper/.env <<ENV
+    # Bootstrapped by cloud-init (JWT_SECRET generated). Set ADMIN_EMAIL/ADMIN_PASSWORD/ACME_EMAIL; see infra/.env.example.
+    DOMAIN=${domain}
+    ACME_EMAIL=
+    IMAGE_TAG=${image_tag}
+    JWT_SECRET=$(openssl rand -hex 32)
+    ADMIN_EMAIL=
+    ADMIN_PASSWORD=
+    SEED_DEMO=false
+    BACKUP_BUCKET=
+    BACKUP_DIR=/opt/gatekeeper/backups
+    BACKUP_RETENTION_DAYS=14
+    ENV
+    fi
+  - chown -R ${deploy_user}:${deploy_user} /opt/gatekeeper
+  - chmod 600 /opt/gatekeeper/.env
+  - chmod 700 /opt/gatekeeper/backups
+  - touch /var/log/gatekeeper-backup.log && chown ${deploy_user} /var/log/gatekeeper-backup.log
+
+final_message: "GateKeeper VM ready after $UPTIME s. Copy compose bundle to /opt/gatekeeper and run scripts/deploy.sh."

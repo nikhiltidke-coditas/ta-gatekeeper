@@ -1,0 +1,50 @@
+# Gitleaks config for GateKeeper. Used by .github/workflows/security.yml:
+#   gitleaks git --config .gitleaks.toml .   (history)
+#   gitleaks dir --config .gitleaks.toml .   (working tree)
+# Default rules plus one project rule for full Aadhaar numbers (PII), with an allowlist for the
+# public demo credentials and documented test ID numbers only. Never allowlist a real secret:
+# rotate it and purge it from history instead.
+
+title = "GateKeeper gitleaks config"
+
+[extend]
+useDefault = true
+
+# Project rule: a 12-digit Aadhaar-shaped number (first digit 2-9, optional space/hyphen groups).
+# The app stores only XXXXXXXX1234; a full number in the repo is leaked PII.
+[[rules]]
+id = "gatekeeper-full-aadhaar-number"
+description = "Full Aadhaar number (store only the masked last 4 digits)"
+regex = '''(?:^|[^0-9A-Za-z])([2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4})(?:[^0-9A-Za-z]|$)'''
+secretGroup = 1
+tags = ["pii", "aadhaar"]
+
+  [[rules.allowlists]]
+  description = "Lockfiles and binary assets"
+  paths = [
+    '''(^|/)package-lock\.json$''',
+    '''\.(png|jpe?g|gif|webp|ico|svg)$''',
+  ]
+
+[[allowlists]]
+description = "Public demo credentials, documented test ID numbers and the dev-only JWT fallback"
+# Matched against the detected secret.
+regexes = [
+  # Seed/demo password documented in README.md, CLAUDE.md, docs/SPEC.md, server seed and e2e.sh.
+  '''^password123$''',
+  # Test Aadhaar numbers (valid checksum / bad checksum) from README.md, scripts/e2e.sh, skills.
+  '''^2341[ -]?2341[ -]?2346$''',
+  '''^2341[ -]?2341[ -]?2345$''',
+  # Insecure dev fallback in server/src/config.js; refused when NODE_ENV=production.
+  '''^gatekeeper-dev-secret-change-me$''',
+]
+# Same values as whole-line context, for generic rules whose secret group is wider than the value.
+stopwords = [
+  "password123",
+  "gatekeeper-dev-secret-change-me",
+]
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)docs/screenshots/''',
+]

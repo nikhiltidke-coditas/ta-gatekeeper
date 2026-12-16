@@ -1,0 +1,152 @@
+# CI: the "Definition of done" gates from CLAUDE.md, run on every PR and on main.
+#   lint-build   oxlint (client/src) + vite build
+#   e2e          scripts/e2e.sh against a fresh DB via `npm run dev`
+#   docker-build both images build (no push); skipped until infra/docker/*.Dockerfile exist
+# See docs/testing/e2e-strategy.md ("CI") for the required status checks.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  lint-build:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: server
+
+      - name: Install client dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: client
+
+      - name: oxlint (errors fail the job, warnings are reported)
+        run: npx --no-install oxlint src
+        working-directory: client
+
+      - name: Build client
+        run: npm run build
+        working-directory: client
+
+      - name: Upload client dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 7
+          if-no-files-found: error
+
+  e2e:
+    name: E2E (scripts/e2e.sh)
+    needs: lint-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Dev mode on purpose: seeded demo users, dev JWT secret, Vite proxy on :5173.
+      NODE_ENV: development
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix server --no-audit --no-fund
+          npm ci --prefix client --no-audit --no-fund
+
+      # Same as `npm run dev` from the repo root, split so each process gets its own log.
+      - name: Start stack (API :4000 + Vite :5173) on a fresh DB
+        run: |
+          rm -rf server/data
+          nohup npm run server > server.log 2>&1 &
+          nohup npm run client > client.log 2>&1 &
+
+      - name: Wait for /api/health through the Vite proxy (60s)
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:5173/api/health > /dev/null; then
+              echo "Stack is up after ${i}s"; exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Stack did not become healthy within 60s"
+          exit 1
+
+      - name: Run scripts/e2e.sh (includes a <=35s scheduler wait)
+        run: bash scripts/e2e.sh
+
+      - name: Print server and client logs
+        if: failure()
+        run: |
+          echo "::group::server.log"; cat server.log || true; echo "::endgroup::"
+          echo "::group::client.log"; cat client.log || true; echo "::endgroup::"
+
+  docker-build:
+    name: Docker build (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, client]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Skips cleanly until infra/docker/<image>.Dockerfile lands.
+      - name: Dockerfile missing
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) == ''
+        run: echo "::notice::infra/docker/${{ matrix.image }}.Dockerfile not found; skipping image build"
+
+      - uses: docker/setup-buildx-action@v4
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+
+      - name: Build ${{ matrix.image }} image (no push)
+        if: hashFiles(format('infra/docker/{0}.Dockerfile', matrix.image)) != ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/${{ matrix.image }}.Dockerfile
+          push: false
+          load: false
+          tags: ta-gatekeeper-${{ matrix.image }}:ci-${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

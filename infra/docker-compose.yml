@@ -1,0 +1,77 @@
+# GateKeeper production stack (single VM).
+#   cd /opt/gatekeeper && docker compose --env-file .env up -d
+# Images come from GHCR; IMAGE_TAG selects the release (vX.Y.Z | sha | latest).
+name: gatekeeper
+
+services:
+  server:
+    image: ghcr.io/nikhiltidke-coditas/ta-gatekeeper-server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+      # "Today" (dashboard, date filters, reports) uses server local time; containers default to UTC.
+      TZ: ${TZ:-Asia/Kolkata}
+    volumes:
+      - gatekeeper-data:/data
+    expose:
+      - "4000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>r.json()).then(b=>process.exit(b.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  client:
+    image: ghcr.io/nikhiltidke-coditas/ta-gatekeeper-client:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    expose:
+      - "8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - client
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+volumes:
+  gatekeeper-data:
+  caddy-data:
+  caddy-config:

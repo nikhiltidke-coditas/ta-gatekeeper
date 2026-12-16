@@ -1,0 +1,17 @@
+# Build context is the repo root; send only what the Dockerfiles need.
+**/node_modules
+**/dist
+**/.DS_Store
+**/*.log
+.git
+.github
+.claude
+docs
+infra/terraform
+infra/scripts
+**/.env
+**/.env.*
+!infra/.env.example
+server/data
+**/coverage
+*.md

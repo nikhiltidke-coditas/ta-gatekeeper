@@ -1,0 +1,66 @@
+name: Feature request
+description: Propose a change. Accepted requests become a spec in specs/ (spec-driven development).
+title: "feat: "
+labels: [enhancement, needs-spec]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem first, not the solution. An accepted request is turned into
+        `specs/NNN-<slug>/` and a `docs/SPEC.md` diff (via `/plan`) before any code is written.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard, slow or impossible today? Who hits it and how often?
+    validations:
+      required: true
+  - type: checkboxes
+    id: roles
+    attributes:
+      label: Users / roles affected
+      options:
+        - label: Security desk
+        - label: TA team
+        - label: Admin
+        - label: Interviewers (notified, no login)
+        - label: Candidates (visitors)
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: How it could work. Optional; leave blank if unsure.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable statements. These become the spec's acceptance criteria and e2e steps.
+      placeholder: |
+        - Given a checked-in visitor, when TA extends by 30 min, then expected_out_at moves by 30 min and Security sees it live
+        - Security (role) gets 403 when ...
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Personal data impact
+      description: Does this store, show or export candidate personal data (IDs, photos, contact details)?
+      options:
+        - "No"
+        - "Yes - new personal data"
+        - "Yes - existing personal data shown or exported in a new place"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this request deliberately does not cover.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mock-ups, links, related issues.

@@ -1,0 +1,10 @@
+# Code owners are requested for review automatically. Later rules win.
+# Single owner for now; split per module (see CLAUDE.md) as the team grows.
+
+*               @nikhiltidke-coditas
+
+/server/        @nikhiltidke-coditas
+/client/        @nikhiltidke-coditas
+/infra/         @nikhiltidke-coditas
+/.github/       @nikhiltidke-coditas
+/docs/SPEC.md   @nikhiltidke-coditas

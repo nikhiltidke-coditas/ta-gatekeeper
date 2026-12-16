@@ -1,0 +1,37 @@
+# GateKeeper edge proxy. Caddy obtains and renews a Let's Encrypt certificate
+# for {$DOMAIN} automatically (ports 80 + 443 must be reachable and the DNS A
+# record must point at this VM). HTTPS is mandatory: browsers only allow
+# getUserMedia (webcam) on secure origins.
+{
+	email {$ACME_EMAIL}
+	# Access logs are off by default; keep it that way (JWTs travel in ?token=).
+	servers {
+		# Only Docker-internal hops are proxies; anything else is a client.
+		trusted_proxies static private_ranges
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		# Webcam is used by the security desk on this origin only.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		-Server
+		-X-Powered-By
+	}
+
+	# flush_interval -1 => stream immediately (SSE on /api/events).
+	reverse_proxy client:8080 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+}

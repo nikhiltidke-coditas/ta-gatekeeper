@@ -109,3 +109,20 @@ src/pages/security/*    Security desk: Arrivals, CheckIn wizard, OnSite, Badge  
 src/pages/ta/*          TA: Dashboard live board, Candidates (+CSV import), Reports      [frontend-developer: ta-admin]
 src/pages/admin/*       Users, Settings, Audit                                           [frontend-developer: ta-admin]
 ```
+
+## Runtime configuration
+The server reads these environment variables (`server/src/config.js`). With none set it runs in dev mode.
+
+| Var | Default | Behaviour |
+|---|---|---|
+| `PORT` | `4000` | HTTP port |
+| `NODE_ENV` | unset | `production` enables strict mode |
+| `JWT_SECRET` | random dev secret, generated once into `DATA_DIR/.dev-jwt-secret` | Required in production, at least 32 chars; otherwise the server exits with an error |
+| `CORS_ORIGIN` | dev: `http://localhost:5173`; production: CORS disabled | Comma-separated allowed origins |
+| `TRUST_PROXY` | off | `1` or `true`: trust one reverse proxy so the client IP is used for rate limiting |
+| `DATA_DIR` | `server/data` | Directory for `gatekeeper.db` and `uploads/` |
+| `SEED_DEMO` | `true` (dev), `false` (production) | When false: no demo users or candidates; if `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set and no users exist, one admin is created (password at least 12 chars in production) |
+| `LOGIN_RATE_LIMIT` | `10` | Failed logins allowed per (IP + email) per 15 minutes; then `POST /api/auth/login` returns 429 `{error}` with `Retry-After`. A successful login resets the count |
+
+`GET /api/health` (public) → `{ok:true, version}`, where `version` is the server package version.
+Schema changes ship as forward-only SQL migrations in `server/src/migrations/` (see `server/CLAUDE.md`).

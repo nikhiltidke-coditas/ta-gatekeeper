@@ -1,18 +1,24 @@
 const express = require('express')
 const cors = require('cors')
-require('./db') // init schema + seed
+const config = require('./config') // validates env first; exits on unsafe production config
+require('./db') // run migrations + seed
+const { version } = require('../package.json')
+const { securityHeaders } = require('./security')
 const { requireAuth } = require('./auth')
 const events = require('./events')
 const scheduler = require('./scheduler')
 
 const app = express()
-const PORT = Number(process.env.PORT) || 4000
+const PORT = config.port
 
 app.disable('x-powered-by')
-app.use(cors())
+if (config.trustProxy) app.set('trust proxy', 1) // one reverse proxy (Caddy/nginx) in front
+app.use(securityHeaders)
+// No CORS middleware at all when no origins are configured (production default: same-origin).
+if (config.corsOrigins.length) app.use(cors({ origin: config.corsOrigins }))
 app.use(express.json({ limit: '15mb' }))
 
-app.get('/api/health', (req, res) => res.json({ ok: true }))
+app.get('/api/health', (req, res) => res.json({ ok: true, version }))
 app.use('/api/auth', require('./routes/auth'))
 
 // Everything below requires auth (Bearer header or ?token=)
@@ -46,7 +52,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`GateKeeper API listening on http://localhost:${PORT}`)
+    console.log(`GateKeeper API v${version} listening on http://localhost:${PORT} (${config.isProduction ? 'production' : 'development'})`)
     scheduler.start()
   })
 }

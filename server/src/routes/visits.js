@@ -83,7 +83,8 @@ router.post('/check-in', requireRole('security'), (req, res) => {
 
   const who = cand.interviewer_name || 'the interviewer'
   notify('arrival', `${cand.name} arrived for ${cand.position || 'an interview'} — interviewer ${who} notified`, { visitId, candidateId })
-  console.log(`[notify] (email stub) to ${cand.interviewer_email || '(no email)'}: ${cand.name} has arrived for ${cand.position || 'interview'}`)
+  // Interviewer email is not built yet (PLAN.md Phase 3). Log IDs only — no names or emails in app logs.
+  console.log(`[notify] (email stub) arrival: candidate #${candidateId}, visit #${visitId}`)
   const visit = emitVisit(visitId)
   emitCandidate(candidateId)
   res.status(201).json(visit)
@@ -127,7 +128,7 @@ function sendImage(field) {
     const full = path.join(UPLOAD_DIR, path.basename(file))
     if (!fs.existsSync(full)) throw new HttpError(404, 'Image not found')
     res.setHeader('Content-Type', file.endsWith('.png') ? 'image/png' : 'image/jpeg')
-    res.setHeader('Cache-Control', 'private, max-age=3600')
+    res.setHeader('Cache-Control', 'no-store') // candidate/ID photos are PII; never cache
     res.send(fs.readFileSync(full))
   }
 }
